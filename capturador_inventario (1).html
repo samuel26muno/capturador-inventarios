@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Capturador de Inventario</title>
+<style>
+  :root{
+    --verde:#0F6E56; --verde-cl:#E1F5EE; --verde-md:#1D9E75;
+    --azul:#185FA5; --azul-cl:#E6F1FB;
+    --gris:#5F5E5A; --gris-cl:#F1EFE8; --gris-bd:#D3D1C7;
+    --rojo:#A32D2D; --rojo-cl:#FCEBEB;
+    --amber:#854F0B; --amber-cl:#FAEEDA;
+    --txt:#2C2C2A; --blanco:#fff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--gris-cl);color:var(--txt);font-size:16px}
+  .oculto{display:none!important}
+
+  /* Barra superior */
+  header{background:var(--verde);color:#fff;padding:10px 14px;position:sticky;top:0;z-index:10}
+  header h1{margin:0;font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .sub{font-size:12px;opacity:.9;margin-top:2px}
+
+  .pantalla{padding:14px;max-width:640px;margin:0 auto}
+
+  /* Pantalla de carga */
+  .carga-box{background:#fff;border:2px dashed var(--gris-bd);border-radius:14px;padding:28px 18px;text-align:center;margin-top:20px}
+  .carga-box .icono{font-size:42px;margin-bottom:10px}
+  .btn{display:inline-block;border:none;border-radius:10px;font-size:16px;font-weight:600;padding:14px 20px;cursor:pointer;width:100%;margin-top:8px}
+  .btn-primary{background:var(--verde);color:#fff}
+  .btn-primary:active{background:var(--verde-md)}
+  .btn-sec{background:var(--gris-cl);color:var(--txt);border:1px solid var(--gris-bd)}
+  .btn-azul{background:var(--azul);color:#fff}
+  .btn-rojo{background:var(--rojo);color:#fff}
+  .btn-sm{width:auto;padding:9px 14px;font-size:14px;margin-top:0}
+  input[type=file]{display:none}
+
+  .hint{font-size:13px;color:var(--gris);margin-top:14px;line-height:1.5;text-align:left;background:var(--gris-cl);border-radius:10px;padding:12px}
+  .hint b{color:var(--txt)}
+
+  /* Campo captura */
+  .captura-wrap{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);position:sticky;top:60px;z-index:5}
+  .captura-label{font-size:12px;font-weight:600;color:var(--verde);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;display:flex;justify-content:space-between}
+  #scan{width:100%;font-size:22px;padding:14px;border:2px solid var(--verde);border-radius:12px;text-align:center;font-weight:700;letter-spacing:1px;outline:none;background:var(--verde-cl)}
+  #scan:focus{border-color:var(--verde-md);background:#fff}
+  .qty-row{display:flex;gap:8px;margin-top:8px;align-items:center}
+  .qty-row label{font-size:14px;color:var(--gris);white-space:nowrap}
+  #qty{flex:1;font-size:20px;padding:10px;border:1px solid var(--gris-bd);border-radius:10px;text-align:center;font-weight:600}
+
+  /* Botón cámara */
+  .btn-camara{background:var(--verde);color:#fff;border:none;border-radius:12px;font-size:16px;font-weight:600;padding:14px;cursor:pointer;width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px}
+  .btn-camara:active{background:var(--verde-md)}
+  .btn-camara.activo{background:var(--rojo)}
+  .camara-hint{font-size:11px;color:var(--gris);text-align:center;margin-top:6px}
+
+  /* Visor de cámara */
+  #visor{margin-top:10px;border-radius:14px;overflow:hidden;background:#000;position:relative;display:none}
+  #visor.abierto{display:block}
+  #reader{width:100%}
+  #reader video{width:100%!important;display:block;border-radius:14px}
+  /* Marco guía de puntería */
+  .mira{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:78%;height:34%;border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.25);pointer-events:none;z-index:2}
+  .mira::after{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:var(--verde-md);box-shadow:0 0 8px var(--verde-md);animation:scan 1.6s ease-in-out infinite}
+  @keyframes scan{0%,100%{top:15%}50%{top:85%}}
+  .visor-label{position:absolute;bottom:8px;left:0;right:0;text-align:center;color:#fff;font-size:12px;z-index:3;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+  /* Flash verde al escanear con éxito */
+  #visor.exito::before{content:'';position:absolute;inset:0;background:var(--verde-md);opacity:.55;z-index:4;animation:flash .35s ease-out}
+  @keyframes flash{from{opacity:.55}to{opacity:0}}
+
+  /* Feedback del último escaneo */
+  .feedback{margin-top:10px;border-radius:12px;padding:12px;display:flex;align-items:center;gap:10px;font-size:14px}
+  .fb-ok{background:var(--verde-cl);color:var(--verde);border:1px solid var(--verde-md)}
+  .fb-err{background:var(--rojo-cl);color:var(--rojo);border:1px solid var(--rojo)}
+  .fb-icono{font-size:26px;flex-shrink:0}
+  .fb-body b{display:block;font-size:15px}
+  .fb-body span{font-size:12px;opacity:.85}
+
+  /* Contadores resumen */
+  .stats{display:flex;gap:8px;margin-top:12px}
+  .stat{flex:1;background:#fff;border-radius:10px;padding:10px 8px;text-align:center;border:1px solid var(--gris-bd)}
+  .stat .n{font-size:22px;font-weight:700;color:var(--verde)}
+  .stat .l{font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:.3px}
+
+  /* Buscador manual */
+  .buscar-wrap{margin-top:12px;background:#fff;border-radius:12px;padding:12px;border:1px solid var(--gris-bd)}
+  #buscar{width:100%;padding:10px;border:1px solid var(--gris-bd);border-radius:8px;font-size:14px}
+  .res-lista{margin-top:8px;max-height:200px;overflow-y:auto}
+  .res-item{padding:9px 10px;border-radius:8px;background:var(--gris-cl);margin-bottom:5px;cursor:pointer;font-size:13px}
+  .res-item:active{background:var(--azul-cl)}
+  .res-item b{display:block}
+  .res-item .meta{color:var(--gris);font-size:11px}
+  .badge-sinbarra{display:inline-block;background:var(--amber-cl);color:var(--amber);font-size:10px;padding:2px 6px;border-radius:6px;font-weight:600;margin-left:4px}
+
+  /* Tabla de conteo */
+  .conteo-head{display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px}
+  .conteo-head h2{font-size:15px;margin:0}
+  .tabla{background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--gris-bd)}
+  .fila{display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid var(--gris-cl);gap:10px}
+  .fila:last-child{border-bottom:none}
+  .fila-info{flex:1;min-width:0}
+  .fila-desc{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fila-cod{font-size:11px;color:var(--gris)}
+  .fila-qty{font-size:20px;font-weight:700;color:var(--verde);min-width:44px;text-align:right}
+  .fila-borrar{background:none;border:none;color:var(--rojo);font-size:20px;cursor:pointer;padding:2px 6px}
+  .vacio{text-align:center;color:var(--gris);padding:30px 14px;font-size:14px}
+
+  .barra-inferior{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--gris-bd);padding:10px 14px;display:flex;gap:8px}
+  .barra-inferior .btn{margin-top:0}
+
+  .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:var(--txt);color:#fff;padding:10px 18px;border-radius:20px;font-size:13px;z-index:100;opacity:0;transition:opacity .2s}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📦 Capturador de Inventario</h1>
+  <div class="sub" id="headerSub">Toma física · Supermercados La 80</div>
+</header>
+
+<!-- PANTALLA 1: CARGA -->
+<div class="pantalla" id="pantallaCarga">
+  <div class="carga-box">
+    <div class="icono">📄</div>
+    <div style="font-weight:600;font-size:16px;margin-bottom:4px">Cargar archivo de Delfín</div>
+    <div style="font-size:13px;color:var(--gris);margin-bottom:14px">Selecciona el Excel exportado con ítems, barras e inventario</div>
+    <label class="btn btn-primary" for="fileInput">Seleccionar archivo Excel</label>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+  </div>
+  <div class="hint">
+    <b>El archivo debe tener estas columnas:</b><br>
+    COD_EAN · COD_PRODUCTO · DESCRIPCION · ACTUALMES<br><br>
+    <b>Cómo se usa:</b><br>
+    1. Carga el archivo una vez al iniciar la toma.<br>
+    2. Toca "Escanear con cámara" y apunta a la barra — el producto aparece solo.<br>
+    3. Ajusta la cantidad si tienes varias unidades del mismo ítem.<br>
+    4. Al terminar, exporta el comparativo físico vs. sistema.<br><br>
+    <b>Sin barra?</b> Usa el buscador por código o descripción.
+  </div>
+</div>
+
+<!-- PANTALLA 2: CAPTURA -->
+<div class="pantalla oculto" id="pantallaCaptura">
+
+  <div class="captura-wrap">
+    <div class="captura-label">
+      <span>Escanear producto</span>
+      <span id="modoCant" style="color:var(--gris);text-transform:none;font-weight:400"></span>
+    </div>
+    <input id="scan" type="text" inputmode="none" autocomplete="off" placeholder="Escanea con cámara o teclea la barra" autofocus>
+    <div class="qty-row">
+      <label>Cantidad a sumar:</label>
+      <input id="qty" type="number" value="1" min="1" step="1">
+      <button class="btn btn-azul btn-sm" id="btnSumar">＋ Sumar</button>
+    </div>
+
+    <button class="btn-camara" id="btnCamara">📷 Escanear con cámara</button>
+    <div class="camara-hint" id="camaraHint">Apunta al código de barras del producto</div>
+    <div id="visor">
+      <div id="reader"></div>
+      <div class="mira"></div>
+      <div class="visor-label">Centra la barra en el recuadro</div>
+    </div>
+
+    <div id="feedback"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="n" id="statItems">0</div><div class="l">Ítems contados</div></div>
+    <div class="stat"><div class="n" id="statUnidades">0</div><div class="l">Unidades</div></div>
+    <div class="stat"><div class="n" id="statCatalogo">0</div><div class="l">En catálogo</div></div>
+  </div>
+
+  <div class="buscar-wrap">
+    <input id="buscar" type="text" placeholder="🔍 Buscar por código o descripción (para ítems sin barra)">
+    <div class="res-lista" id="resLista"></div>
+  </div>
+
+  <div class="conteo-head">
+    <h2>Conteo actual</h2>
+    <button class="btn btn-sec btn-sm" id="btnLimpiar">Limpiar todo</button>
+  </div>
+  <div class="tabla" id="tablaConteo">
+    <div class="vacio">Aún no hay productos contados.<br>Empieza a escanear.</div>
+  </div>
+  <div style="height:70px"></div>
+</div>
+
+<div class="barra-inferior oculto" id="barraInferior">
+  <button class="btn btn-primary" id="btnExportar">⬇ Exportar comparativo</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+// Estado
+let catalogo = [];              // filas del Excel
+let porBarra = new Map();       // COD_EAN(trim) -> índice en catalogo
+let porCodigo = new Map();      // COD_PRODUCTO(trim) -> índice
+let conteo = new Map();         // clave (barra o cod) -> {item, cantidad}
+let nombreArchivo = '';
+
+// Normaliza a texto limpio. Con raw:true los números llegan como number,
+// así que String() los convierte sin comas de miles ni decimales fantasma.
+const norm = v => (v==null?'':String(v)).trim();
+
+// Da foco al campo de escaneo solo cuando tiene sentido:
+// no lo hace si la cámara está activa (abriría el teclado sobre el video).
+function focoScan(){
+  if(typeof camaraActiva!=='undefined' && camaraActiva) return;
+  const el = $('scan');
+  if(el) el.focus();
+}
+
+// El inventario ya viene como número real (raw:true). Solo lo aseguramos.
+function numDelfin(v){
+  if(typeof v === 'number') return isNaN(v)?0:v;
+  const s = norm(v).replace(/,/g,'');   // por si llegara como texto con coma de miles
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+// ---------- CARGA DE ARCHIVO ----------
+$('fileInput').addEventListener('change', e=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  nombreArchivo = f.name;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    try{
+      const wb = XLSX.read(ev.target.result, {type:'array'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      // raw:true devuelve el VALOR real de cada celda, no el texto formateado.
+      // Esto es clave: Delfín formatea inventarios como "4,968.00" para mostrar,
+      // pero el valor real es 4968. Con raw:false tomaríamos el texto y el
+      // parseFloat se cortaría en la coma de miles.
+      const rows = XLSX.utils.sheet_to_json(ws, {defval:'', raw:true});
+      cargarCatalogo(rows);
+    }catch(err){
+      alert('No se pudo leer el archivo: '+err.message);
+    }
+  };
+  reader.readAsArrayBuffer(f);
+});
+
+function detectarCol(cols, opciones){
+  const up = cols.map(c=>c.toUpperCase().replace(/\s|_/g,''));
+  for(const op of opciones){
+    const t = op.toUpperCase().replace(/\s|_/g,'');
+    const i = up.indexOf(t);
+    if(i>=0) return cols[i];
+  }
+  return null;
+}
+
+function cargarCatalogo(rows){
+  if(!rows.length){ alert('El archivo está vacío.'); return; }
+  const cols = Object.keys(rows[0]);
+  const cEAN  = detectarCol(cols, ['COD_EAN','CODEAN','EAN','CODIGOEAN','BARRA','CODBARRA']);
+  const cProd = detectarCol(cols, ['COD_PRODUCTO','CODPRODUCTO','CODIGO','ITEM','COD']);
+  const cDesc = detectarCol(cols, ['DESCRIPCION','DESCRIPCIÓN','DESC','NOMBRE']);
+  const cInv  = detectarCol(cols, ['ACTUALMES','ACTUAL','INVENTARIO','EXISTENCIA','STOCK','ACTUALMES']);
+
+  if(!cProd || !cDesc){
+    alert('No encuentro las columnas mínimas (código de producto y descripción).\nColumnas detectadas:\n'+cols.join(', '));
+    return;
+  }
+
+  // Detectamos la longitud típica del código de producto para restaurar
+  // ceros a la izquierda que raw:true elimina (000100 -> 100).
+  let anchoCod = 0;
+  rows.forEach(r=>{ const s=norm(r[cProd]); if(s.length>anchoCod) anchoCod=s.length; });
+
+  catalogo = []; porBarra.clear(); porCodigo.clear();
+  rows.forEach(r=>{
+    // Códigos y barras: texto sin decimales. Si vino como número, lo pasamos a
+    // entero string y rellenamos con ceros a la izquierda al ancho detectado.
+    let cod = norm(r[cProd]);
+    if(cod && /^\d+$/.test(cod) && anchoCod>0) cod = cod.padStart(anchoCod,'0');
+    let ean = cEAN ? norm(r[cEAN]) : '';
+    if(ean.includes('.')) ean = ean.split('.')[0]; // por si un EAN llega como float
+
+    const item = {
+      ean, cod,
+      desc: norm(r[cDesc]),
+      inv:  cInv ? numDelfin(r[cInv]) : 0
+    };
+    if(!item.cod && !item.ean) return;
+    const idx = catalogo.push(item)-1;
+    if(item.ean) porBarra.set(item.ean, idx);
+    if(item.cod) porCodigo.set(item.cod, idx);
+  });
+
+  $('statCatalogo').textContent = catalogo.length;
+  $('headerSub').textContent = nombreArchivo + ' · ' + catalogo.length + ' ítems';
+  $('pantallaCarga').classList.add('oculto');
+  $('pantallaCaptura').classList.remove('oculto');
+  $('barraInferior').classList.remove('oculto');
+  // No forzamos foco aquí: en móvil abriría el teclado. El usuario elige
+  // cámara (botón) o toca el campo para teclear/usar PDA.
+  toast('Catálogo cargado: '+catalogo.length+' ítems');
+}
+
+// ---------- CAPTURA (keyboard wedge del PDA) ----------
+// El PDA "escribe" la barra y presiona Enter.
+$('scan').addEventListener('keydown', e=>{
+  if(e.key==='Enter'){
+    e.preventDefault();
+    procesarEscaneo($('scan').value);
+  }
+});
+$('btnSumar').addEventListener('click', ()=>{
+  if($('scan').value) procesarEscaneo($('scan').value);
+  else focoScan();
+});
+
+function procesarEscaneo(valor){
+  const barra = norm(valor);
+  $('scan').value='';
+  if(!barra){ focoScan(); return; }
+  const cant = parseInt($('qty').value)||1;
+
+  let idx = porBarra.has(barra) ? porBarra.get(barra) : (porCodigo.has(barra) ? porCodigo.get(barra) : -1);
+
+  if(idx<0){
+    feedbackError(barra);
+    focoScan();
+    return;
+  }
+  sumarItem(idx, cant);
+  $('qty').value = 1; // resetea cantidad a 1 tras sumar
+  focoScan();
+}
+
+function sumarItem(idx, cant){
+  const item = catalogo[idx];
+  const clave = item.ean || item.cod;
+  if(conteo.has(clave)){
+    conteo.get(clave).cantidad += cant;
+  }else{
+    conteo.set(clave, {item, cantidad:cant});
+  }
+  feedbackOk(item, conteo.get(clave).cantidad, cant);
+  render();
+}
+
+function feedbackOk(item, total, sumado){
+  $('feedback').innerHTML =
+    `<div class="feedback fb-ok">
+       <div class="fb-icono">✓</div>
+       <div class="fb-body">
+         <b>${item.desc}</b>
+         <span>Cód ${item.cod} · +${sumado} → llevas ${total} unidad(es)</span>
+       </div>
+     </div>`;
+}
+function feedbackError(barra){
+  $('feedback').innerHTML =
+    `<div class="feedback fb-err">
+       <div class="fb-icono">✕</div>
+       <div class="fb-body">
+         <b>Barra no encontrada</b>
+         <span>${barra} — no está en el catálogo. Búscala manual abajo.</span>
+       </div>
+     </div>`;
+  $('buscar').value = barra;
+  buscarProductos(barra);
+}
+
+// ---------- BUSCADOR MANUAL ----------
+$('buscar').addEventListener('input', e=> buscarProductos(e.target.value));
+function buscarProductos(q){
+  q = norm(q).toLowerCase();
+  const cont = $('resLista');
+  if(q.length<2){ cont.innerHTML=''; return; }
+  const res = [];
+  for(let i=0;i<catalogo.length && res.length<15;i++){
+    const it = catalogo[i];
+    if(it.cod.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q) || it.ean.toLowerCase().includes(q)){
+      res.push({it,i});
+    }
+  }
+  if(!res.length){ cont.innerHTML='<div style="font-size:12px;color:var(--gris);padding:6px">Sin resultados</div>'; return; }
+  cont.innerHTML = res.map(({it,i})=>
+    `<div class="res-item" data-idx="${i}">
+       <b>${it.desc}${!it.ean?'<span class="badge-sinbarra">SIN BARRA</span>':''}</b>
+       <span class="meta">Cód ${it.cod}${it.ean?' · EAN '+it.ean:''} · Sistema: ${it.inv}</span>
+     </div>`).join('');
+  cont.querySelectorAll('.res-item').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const cant = parseInt($('qty').value)||1;
+      sumarItem(parseInt(el.dataset.idx), cant);
+      $('qty').value=1;
+      $('buscar').value=''; cont.innerHTML='';
+      focoScan();
+    });
+  });
+}
+
+// ---------- RENDER TABLA ----------
+function render(){
+  let items=0, unidades=0;
+  const tabla = $('tablaConteo');
+  if(conteo.size===0){
+    tabla.innerHTML='<div class="vacio">Aún no hay productos contados.<br>Empieza a escanear.</div>';
+  }else{
+    const filas=[];
+    // más recientes arriba
+    Array.from(conteo.entries()).reverse().forEach(([clave,reg])=>{
+      items++; unidades+=reg.cantidad;
+      filas.push(
+        `<div class="fila">
+           <div class="fila-info">
+             <div class="fila-desc">${reg.item.desc}</div>
+             <div class="fila-cod">Cód ${reg.item.cod}${reg.item.ean?' · '+reg.item.ean:' · sin barra'} · Sist: ${reg.item.inv}</div>
+           </div>
+           <div class="fila-qty">${reg.cantidad}</div>
+           <button class="fila-borrar" data-k="${clave}">✕</button>
+         </div>`);
+    });
+    tabla.innerHTML = filas.join('');
+    tabla.querySelectorAll('.fila-borrar').forEach(b=>{
+      b.addEventListener('click', ()=>{ conteo.delete(b.dataset.k); render(); toast('Ítem eliminado'); });
+    });
+  }
+  $('statItems').textContent = items;
+  $('statUnidades').textContent = unidades;
+}
+
+// ---------- LIMPIAR ----------
+$('btnLimpiar').addEventListener('click', ()=>{
+  if(conteo.size===0) return;
+  if(confirm('¿Borrar todo el conteo actual? Esto no se puede deshacer.')){
+    conteo.clear(); render(); $('feedback').innerHTML=''; toast('Conteo reiniciado');
+  }
+});
+
+// ---------- EXPORTAR COMPARATIVO ----------
+$('btnExportar').addEventListener('click', ()=>{
+  if(conteo.size===0){ toast('No hay nada que exportar aún'); return; }
+
+  // Construimos el comparativo sobre TODO el catálogo:
+  // así se ven también los ítems del sistema que NO se contaron (físico 0)
+  const contadoPorClave = new Map();
+  conteo.forEach((reg,clave)=> contadoPorClave.set(clave, reg.cantidad));
+
+  const data = catalogo.map(it=>{
+    const clave = it.ean || it.cod;
+    const fisico = contadoPorClave.has(clave) ? contadoPorClave.get(clave) : 0;
+    const dif = fisico - it.inv;
+    return {
+      COD_EAN: it.ean,
+      COD_PRODUCTO: it.cod,
+      DESCRIPCION: it.desc,
+      SISTEMA_ACTUALMES: it.inv,
+      FISICO_CONTADO: fisico,
+      DIFERENCIA: dif,
+      ESTADO: fisico===0 ? 'NO CONTADO' : (dif===0 ? 'OK' : (dif>0 ? 'SOBRANTE' : 'FALTANTE'))
+    };
+  });
+
+  // Ordenar: primero los que tienen diferencia (más críticos), luego OK, luego no contados
+  const orden = {SOBRANTE:0, FALTANTE:0, OK:1, 'NO CONTADO':2};
+  data.sort((a,b)=> (orden[a.ESTADO]-orden[b.ESTADO]) || (Math.abs(b.DIFERENCIA)-Math.abs(a.DIFERENCIA)));
+
+  const ws = XLSX.utils.json_to_sheet(data);
+  ws['!cols'] = [{wch:15},{wch:14},{wch:42},{wch:16},{wch:15},{wch:12},{wch:12}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Comparativo');
+
+  const fecha = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `Comparativo_Inventario_${fecha}.xlsx`);
+  toast('Comparativo exportado ✓');
+});
+
+// ---------- TOAST ----------
+let toastT;
+function toast(msg){
+  const t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),1800);
+}
+
+// ---------- CÁMARA (html5-qrcode) ----------
+let qrScanner = null;
+let camaraActiva = false;
+let ultimaLectura = '';      // evita procesar la misma barra en ráfaga
+let ultimaLecturaT = 0;
+const REBOTE_MS = 1500;      // mismo código no se re-lee antes de 1.5s
+
+$('btnCamara').addEventListener('click', ()=>{
+  if(camaraActiva) detenerCamara();
+  else iniciarCamara();
+});
+
+function iniciarCamara(){
+  if(typeof Html5Qrcode === 'undefined'){
+    toast('No cargó la librería de cámara. Revisa la conexión.');
+    return;
+  }
+  $('visor').classList.add('abierto');
+  $('btnCamara').innerHTML = '⏹ Detener cámara';
+  $('btnCamara').classList.add('activo');
+  $('camaraHint').textContent = 'Iniciando cámara…';
+
+  qrScanner = new Html5Qrcode('reader', {
+    // Solo formatos de barras de producto: acelera y reduce falsos positivos
+    formatsToSupport: [
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39
+    ],
+    verbose:false
+  });
+
+  const config = {
+    fps: 10,
+    qrbox: (w,h)=>{ const m=Math.min(w,h); return {width:Math.floor(m*0.78), height:Math.floor(m*0.34)}; },
+    aspectRatio: 1.4,
+    // Enfoque continuo si el dispositivo lo soporta
+    videoConstraints: { facingMode: 'environment', focusMode:'continuous' }
+  };
+
+  qrScanner.start(
+    { facingMode: 'environment' },   // cámara trasera
+    config,
+    onEscaneoCamara,
+    ()=>{}                           // callback de "no leído" — lo ignoramos
+  ).then(()=>{
+    camaraActiva = true;
+    $('camaraHint').textContent = 'Apunta al código de barras del producto';
+  }).catch(err=>{
+    $('visor').classList.remove('abierto');
+    $('btnCamara').innerHTML = '📷 Escanear con cámara';
+    $('btnCamara').classList.remove('activo');
+    manejarErrorCamara(err);
+  });
+}
+
+function onEscaneoCamara(texto){
+  const barra = norm(texto);
+  const ahora = Date.now();
+  // Anti-rebote: ignora la misma barra leída repetidamente en <1.5s
+  if(barra===ultimaLectura && (ahora-ultimaLecturaT)<REBOTE_MS) return;
+  ultimaLectura = barra;
+  ultimaLecturaT = ahora;
+
+  // Vibración + flash como confirmación física (útil en piso de bodega)
+  if(navigator.vibrate) navigator.vibrate(60);
+  const v = $('visor');
+  v.classList.add('exito');
+  setTimeout(()=>v.classList.remove('exito'), 350);
+
+  // Reutiliza el MISMO motor que la PDA/manual
+  procesarEscaneo(barra);
+}
+
+function detenerCamara(){
+  if(qrScanner && camaraActiva){
+    qrScanner.stop().then(()=>{ qrScanner.clear(); }).catch(()=>{});
+  }
+  camaraActiva = false;
+  ultimaLectura = '';
+  $('visor').classList.remove('abierto');
+  $('btnCamara').innerHTML = '📷 Escanear con cámara';
+  $('btnCamara').classList.remove('activo');
+  $('camaraHint').textContent = 'Apunta al código de barras del producto';
+}
+
+function manejarErrorCamara(err){
+  const msg = String(err && err.message || err);
+  let txt = 'No se pudo abrir la cámara.';
+  if(/permission|denied|NotAllowed/i.test(msg))
+    txt = 'Permiso de cámara denegado. Actívalo en los ajustes del navegador.';
+  else if(/NotFound|no camera|Requested device/i.test(msg))
+    txt = 'No se encontró cámara en el dispositivo.';
+  else if(/secure|https|NotSupported/i.test(msg))
+    txt = 'La cámara requiere HTTPS. Abre la app desde el enlace https, no como archivo local.';
+  $('feedback').innerHTML =
+    `<div class="feedback fb-err">
+       <div class="fb-icono">📷</div>
+       <div class="fb-body"><b>Cámara no disponible</b><span>${txt}</span></div>
+     </div>`;
+}
+
+// Re-enfocar el campo solo si la cámara NO está activa (evita abrir teclado sobre el video)
+document.addEventListener('click', e=>{
+  if(camaraActiva) return;
+  if(!e.target.closest('input') && !e.target.closest('button') && !e.target.closest('.res-item')){
+    if(!$('pantallaCaptura').classList.contains('oculto')) $('scan').focus();
+  }
+});
+</script>
+</body>
+</html>
